@@ -1,0 +1,290 @@
+import { InputEvent } from '../core/InputManager.js';
+import { Player } from '../entities/Player.js';
+import { Enemy } from '../entities/Enemy.js';
+import { Room } from '../dungeon/Room.js';
+import { WeaponManager } from '../combat/WeaponManager.js';
+import { DamageSystem, DamageEvent } from '../combat/DamageSystem.js';
+import { AttackType } from '../combat/Weapon.js';
+
+export enum TurnPhase {
+  WAITING_FOR_INPUT = 'WAITING_FOR_INPUT',
+  PLAYER_MOVING = 'PLAYER_MOVING',
+  ENEMY_TURN = 'ENEMY_TURN',
+  WEAPONS_ATTACKING = 'WEAPONS_ATTACKING',
+  PROJECTILES_MOVING = 'PROJECTILES_MOVING',
+  TURN_COMPLETE = 'TURN_COMPLETE',
+}
+
+export interface TurnState {
+  currentTurn: number;
+  phase: TurnPhase;
+  playerActed: boolean;
+  enemiesActed: boolean;
+  weaponsAttacked: boolean;
+  projectilesMoved: boolean;
+}
+
+export class TurnSystem {
+  private state: TurnState;
+  private player: Player;
+  private enemies: Enemy[];
+  private room: Room;
+  private weaponManager: WeaponManager;
+  private damageSystem: DamageSystem;
+  private pendingInput: InputEvent | null = null;
+
+  constructor(
+    player: Player,
+    enemies: Enemy[],
+    room: Room,
+    weaponManager: WeaponManager,
+    damageSystem: DamageSystem
+  ) {
+    this.state = {
+      currentTurn: 1,
+      phase: TurnPhase.WAITING_FOR_INPUT,
+      playerActed: false,
+      enemiesActed: false,
+      weaponsAttacked: false,
+      projectilesMoved: false,
+    };
+    
+    this.player = player;
+    this.enemies = enemies;
+    this.room = room;
+    this.weaponManager = weaponManager;
+    this.damageSystem = damageSystem;
+  }
+
+  public getCurrentTurn(): number {
+    return this.state.currentTurn;
+  }
+
+  public getCurrentPhase(): TurnPhase {
+    return this.state.phase;
+  }
+
+  public submitInput(input: InputEvent): boolean {
+    if (this.state.phase !== TurnPhase.WAITING_FOR_INPUT) {
+      return false;
+    }
+
+    this.pendingInput = input;
+    return true;
+  }
+
+  public update(): boolean {
+    switch (this.state.phase) {
+      case TurnPhase.WAITING_FOR_INPUT:
+        return this.handleWaitingForInput();
+      
+      case TurnPhase.PLAYER_MOVING:
+        return this.handlePlayerMoving();
+      
+      case TurnPhase.ENEMY_TURN:
+        return this.handleEnemyTurn();
+      
+      case TurnPhase.WEAPONS_ATTACKING:
+        return this.handleWeaponsAttacking();
+      
+      case TurnPhase.PROJECTILES_MOVING:
+        return this.handleProjectilesMoving();
+      
+      case TurnPhase.TURN_COMPLETE:
+        return this.handleTurnComplete();
+      
+      default:
+        return false;
+    }
+  }
+
+  private handleWaitingForInput(): boolean {
+    if (this.pendingInput) {
+      this.processPlayerInput(this.pendingInput);
+      this.pendingInput = null;
+      this.state.phase = TurnPhase.PLAYER_MOVING;
+      return true;
+    }
+    return true; // Always return true to keep game running while waiting for input
+  }
+
+  private handlePlayerMoving(): boolean {
+    // Wait for player animation to complete
+    if (!this.player.isMoving()) {
+      this.state.playerActed = true;
+      this.state.phase = TurnPhase.ENEMY_TURN;
+      return true;
+    }
+    return false;
+  }
+
+  private handleEnemyTurn(): boolean {
+    const playerPosition = this.player.getPosition();
+    let allEnemiesFinished = true;
+
+    for (const enemy of this.enemies) {
+      if (!enemy.isDead()) {
+        const acted = enemy.takeTurn(this.state.currentTurn, playerPosition, this.room);
+        if (acted) {
+          // Enemy attacked or moved, handle damage/movement
+          this.processEnemyAction(enemy);
+        }
+        allEnemiesFinished = allEnemiesFinished && acted;
+      }
+    }
+
+    if (allEnemiesFinished) {
+      this.state.enemiesActed = true;
+      this.state.phase = TurnPhase.WEAPONS_ATTACKING;
+      return true;
+    }
+
+    return false;
+  }
+
+  private handleWeaponsAttacking(): boolean {
+    // Auto-attack with available weapons
+    const activeWeapon = this.weaponManager.getActiveWeapon();
+    if (activeWeapon && activeWeapon.canAttack()) {
+      // Find nearest enemy for auto-attack
+      const nearestEnemy = this.findNearestEnemy();
+      if (nearestEnemy) {
+        const playerPosition = this.player.getPosition();
+        const attackResult = this.weaponManager.attackFromPosition(
+          playerPosition,
+          nearestEnemy.getPosition()
+        );
+
+        if (attackResult && attackResult.success) {
+          this.processWeaponAttack(attackResult);
+        }
+      }
+    }
+
+    // Update weapon cooldowns
+    this.weaponManager.updateAllCooldowns();
+    this.state.weaponsAttacked = true;
+    this.state.phase = TurnPhase.PROJECTILES_MOVING;
+    return true;
+  }
+
+  private handleProjectilesMoving(): boolean {
+    // TODO: Update projectiles when projectile system is implemented
+    // For now, just mark as complete
+    this.state.projectilesMoved = true;
+    this.state.phase = TurnPhase.TURN_COMPLETE;
+    return true;
+  }
+
+  private handleTurnComplete(): boolean {
+    // Process any pending damage
+    this.damageSystem.processAllDamageEvents();
+
+    // Check win/lose conditions
+    if (this.player.isDead()) {
+      // Player died - game over
+      return false; // End game loop
+    }
+
+    const allEnemiesDead = this.enemies.every(enemy => enemy.isDead());
+    if (allEnemiesDead) {
+      // All enemies defeated - victory
+      return false; // End game loop
+    }
+
+    // Start next turn
+    this.state.currentTurn++;
+    this.state.phase = TurnPhase.WAITING_FOR_INPUT;
+    this.state.playerActed = false;
+    this.state.enemiesActed = false;
+    this.state.weaponsAttacked = false;
+    this.state.projectilesMoved = false;
+
+    return true;
+  }
+
+  private processPlayerInput(input: InputEvent): void {
+    if (input.type === 'move' && input.direction) {
+      const playerPos = this.player.getPosition();
+      const movement = this.getPlayerMovement(input.direction);
+      const newX = playerPos.x + movement.x;
+      const newY = playerPos.y + movement.y;
+
+      if (this.room.isWalkable(newX, newY)) {
+        this.player.moveTo(newX, newY);
+      }
+    }
+    // 'wait' input doesn't move but still counts as a turn
+  }
+
+  private getPlayerMovement(direction: string): { x: number; y: number } {
+    // TODO: Import MovementDirection from InputManager
+    const movements: Record<string, { x: number; y: number }> = {
+      'UP': { x: 0, y: -1 },
+      'DOWN': { x: 0, y: 1 },
+      'LEFT': { x: -1, y: 0 },
+      'RIGHT': { x: 1, y: 0 },
+      'UP_LEFT': { x: -1, y: -1 },
+      'UP_RIGHT': { x: 1, y: -1 },
+      'DOWN_LEFT': { x: -1, y: 1 },
+      'DOWN_RIGHT': { x: 1, y: 1 },
+    };
+    return movements[direction] || { x: 0, y: 0 };
+  }
+
+  private findNearestEnemy(): Enemy | null {
+    const playerPos = this.player.getPosition();
+    let nearest: Enemy | null = null;
+    let minDistance = Infinity;
+
+    for (const enemy of this.enemies) {
+      if (!enemy.isDead()) {
+        const distance = enemy.getDistanceToPosition(playerPos);
+        if (distance < minDistance) {
+          minDistance = distance;
+          nearest = enemy;
+        }
+      }
+    }
+
+    return nearest;
+  }
+
+  private processEnemyAction(enemy: Enemy): void {
+    const playerPos = this.player.getPosition();
+    const enemyPos = enemy.getPosition();
+    const distance = enemy.getDistanceToPosition(playerPos);
+
+    // If enemy is adjacent to player, deal damage
+    if (distance <= 1) {
+      const damageEvent = this.damageSystem.createDamageEvent(
+        enemy,
+        this.player,
+        enemy.getDamage(),
+        AttackType.MELEE
+      );
+      this.damageSystem.addDamageEvent(damageEvent);
+    }
+  }
+
+  private processWeaponAttack(attackResult: any): void {
+    // TODO: Process weapon attack damage when weapon system is fully integrated
+    // For now, this is a placeholder
+  }
+
+  public reset(): void {
+    this.state = {
+      currentTurn: 1,
+      phase: TurnPhase.WAITING_FOR_INPUT,
+      playerActed: false,
+      enemiesActed: false,
+      weaponsAttacked: false,
+      projectilesMoved: false,
+    };
+    this.pendingInput = null;
+  }
+
+  // TODO: Implement projectile integration
+  // TODO: Implement more complex turn sequences
+  // TODO: Implement turn-based animations
+}

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Micro Dungeons</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a1a1a;
+            color: #ffffff;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        #game-container {
+            position: relative;
+            border: 2px solid #444;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.8);
+        }
+        
+        canvas {
+            display: block;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+        
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            font-size: 18px;
+            color: #fff;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+        }
+        
+        .loading-spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #333;
+            border-top: 4px solid #fff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        #game-info {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            font-size: 12px;
+            color: #ccc;
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 5px;
+            border-radius: 3px;
+        }
+    </style>
+  <script type="module" crossorigin src="/assets/index-Dd6R8MU6.js"></script>
+</head>
+<body>
+    <div id="game-container">
+        <div id="loading">
+            <div class="loading-spinner"></div>
+            Loading Micro Dungeons...
+        </div>
+        <div id="game-info" style="display: none;">
+            Micro Dungeons v1.0.0 | PixiJS 8 + TypeScript
+        </div>
+    </div>
+    
+    
+    <script>
+        // Hide loading screen when game is ready
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                const loading = document.getElementById('loading');
+                const gameInfo = document.getElementById('game-info');
+                
+                if (loading) {
+                    loading.style.display = 'none';
+                }
+                
+                if (gameInfo) {
+                    gameInfo.style.display = 'block';
+                }
+            }, 1000);
+        });
+        
+        // Handle errors
+        window.addEventListener('error', (event) => {
+            console.error('Game error:', event.error);
+            const loading = document.getElementById('loading');
+            if (loading) {
+                loading.innerHTML = `
+                    <div style="color: #ff6b6b;">
+                        <h3>Error Loading Game</h3>
+                        <p>${event.error?.message || 'Unknown error occurred'}</p>
+                        <p>Please refresh the page to try again.</p>
+                    </div>
+                `;
+            }
+        });
+    </script>
+</body>
+</html>
