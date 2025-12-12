@@ -5,6 +5,10 @@ import { GAME_CONFIG } from '../core/Config.js';
 export class Player extends Entity {
   private graphics: PIXI.Graphics;
   private moveAnimation: { from: Position; to: Position; progress: number } | null = null;
+  private speedMultiplier: number = GAME_CONFIG.PLAYER_SPEED_MULTIPLIER;
+  private level: number = GAME_CONFIG.PLAYER_START_LEVEL;
+  private currentXP: number = GAME_CONFIG.PLAYER_START_XP;
+  private xpToNextLevel: number = GAME_CONFIG.XP_PER_LEVEL;
 
   constructor(x: number, y: number) {
     super(x, y, GAME_CONFIG.PLAYER_MAX_HEALTH);
@@ -76,9 +80,9 @@ export class Player extends Entity {
   public update(deltaTime: number): void {
     // Update movement animation
     if (this.moveAnimation) {
-      // For turn-based games, use fixed animation duration instead of deltaTime
-      const animationSpeed = 0.1; // Animation duration in seconds (100ms)
-      this.moveAnimation.progress += deltaTime / animationSpeed;
+      // deltaTime is now in milliseconds, so use config value and speed multiplier
+      const animationDuration = GAME_CONFIG.ENTITY_MOVE_ANIMATION_DURATION / this.speedMultiplier; // Animation duration with multiplier
+      this.moveAnimation.progress += deltaTime / animationDuration;
       
       if (this.moveAnimation.progress >= 1) {
         this.moveAnimation = null;
@@ -116,5 +120,51 @@ export class Player extends Entity {
     this.isAlive = true;
     // Update visual to show revived state
     this.createGraphics();
+  }
+
+  public getSpeedMultiplier(): number {
+    return this.speedMultiplier;
+  }
+
+  public setSpeedMultiplier(multiplier: number): void {
+    this.speedMultiplier = Math.max(0.1, multiplier); // Prevent zero or negative
+  }
+
+  // XP and Leveling methods
+  public getLevel(): number {
+    return this.level;
+  }
+
+  public getCurrentXP(): number {
+    return this.currentXP;
+  }
+
+  public getXPToNextLevel(): number {
+    return this.xpToNextLevel;
+  }
+
+  public addXP(amount: number): boolean {
+    this.currentXP += amount;
+    let leveledUp = false;
+    
+    // Check for level up
+    while (this.currentXP >= this.xpToNextLevel) {
+      this.currentXP -= this.xpToNextLevel;
+      this.level++;
+      this.xpToNextLevel = GAME_CONFIG.XP_PER_LEVEL; // Reset XP needed for next level
+      leveledUp = true;
+      
+      // Increase max health on level up
+      this.maxHealth += 10;
+      this.health = this.maxHealth; // Full heal on level up
+      
+      console.log(`Level up! Now level ${this.level}`);
+    }
+    
+    return leveledUp;
+  }
+
+  public getProgressToNextLevel(): number {
+    return this.currentXP / this.xpToNextLevel;
   }
 }

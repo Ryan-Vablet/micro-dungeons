@@ -12,10 +12,21 @@ export const GAME_CONFIG = {
   TURN_DURATION: 0, // 0 = turn-based (no auto-advancement)
   TIMER_DURATION: 60, // seconds
   
+  // Animation settings
+  ENTITY_MOVE_ANIMATION_DURATION: 10, // Base duration in milliseconds
+  PLAYER_SPEED_MULTIPLIER: 1.0, // Player animation speed multiplier
+  ENEMY_SPEED_MULTIPLIER: 1.0, // Enemy animation speed multiplier
+  
   // Player settings
   PLAYER_START_X: 16,
   PLAYER_START_Y: 16,
   PLAYER_MAX_HEALTH: 100,
+  
+  // XP and leveling system
+  PLAYER_START_LEVEL: 1,
+  PLAYER_START_XP: 0,
+  XP_PER_LEVEL: 100,
+  XP_ENEMY_KILL: 25,
   
   // Combat settings
   MELEE_RANGE: 1,
@@ -44,15 +55,15 @@ export const GAME_CONFIG = {
   
   // Input settings
   MOVEMENT_KEYS: {
-    UP: ['KeyW', 'ArrowUp'],
-    DOWN: ['KeyS', 'ArrowDown'],
-    LEFT: ['KeyA', 'ArrowLeft'],
-    RIGHT: ['KeyD', 'ArrowRight'],
-    UP_LEFT: ['KeyQ'],
-    UP_RIGHT: ['KeyE'],
-    DOWN_LEFT: ['KeyZ'],
-    DOWN_RIGHT: ['KeyC'],
-    WAIT: ['Space'],
+    UP: ['KeyW', 'ArrowUp', 'Numpad8'],
+    DOWN: ['KeyS', 'ArrowDown', 'Numpad2'],
+    LEFT: ['KeyA', 'ArrowLeft', 'Numpad4'],
+    RIGHT: ['KeyD', 'ArrowRight', 'Numpad6'],
+    UP_LEFT: ['KeyQ', 'Numpad7'],
+    UP_RIGHT: ['KeyE', 'Numpad9'],
+    DOWN_LEFT: ['KeyZ', 'Numpad1'],
+    DOWN_RIGHT: ['KeyC', 'Numpad3'],
+    WAIT: ['Space', 'Numpad5'],
   } as const,
 }
 

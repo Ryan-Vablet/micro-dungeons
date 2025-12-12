@@ -56,6 +56,7 @@ export class Enemy extends Entity {
   private ai: EnemyAI;
   private moveAnimation: { from: Position; to: Position; progress: number } | null = null;
   private lastTurnMoved: number = 0;
+  private speedMultiplier: number = GAME_CONFIG.ENEMY_SPEED_MULTIPLIER;
 
   constructor(x: number, y: number, type: EnemyType = EnemyType.SLIME) {
     super(x, y, GAME_CONFIG.ENEMY_HEALTH);
@@ -156,9 +157,9 @@ export class Enemy extends Entity {
   public update(deltaTime: number): void {
     // Update movement animation
     if (this.moveAnimation) {
-      // For turn-based games, use fixed animation duration instead of deltaTime
-      const animationSpeed = 0.1; // Animation duration in seconds (snappier, slightly slower than player)
-      this.moveAnimation.progress += deltaTime / animationSpeed;
+      // deltaTime is now in milliseconds, so use config value and speed multiplier
+      const animationDuration = GAME_CONFIG.ENTITY_MOVE_ANIMATION_DURATION / this.speedMultiplier; // Animation duration with multiplier
+      this.moveAnimation.progress += deltaTime / animationDuration;
       
       if (this.moveAnimation.progress >= 1) {
         this.moveAnimation = null;
@@ -205,5 +206,13 @@ export class Enemy extends Entity {
     this.health = this.maxHealth;
     this.isAlive = true;
     this.createGraphics();
+  }
+
+  public getSpeedMultiplier(): number {
+    return this.speedMultiplier;
+  }
+
+  public setSpeedMultiplier(multiplier: number): void {
+    this.speedMultiplier = Math.max(0.1, multiplier); // Prevent zero or negative
   }
 }

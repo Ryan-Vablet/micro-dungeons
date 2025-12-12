@@ -33,6 +33,10 @@ export class DungeonScene implements IScene {
   private turnElement!: HTMLElement;
   private healthElement!: HTMLElement;
   private healthStatContainer!: HTMLElement;
+  private healthProgressElement!: HTMLElement;
+  private levelElement!: HTMLElement;
+  private xpElement!: HTMLElement;
+  private xpProgressElement!: HTMLElement;
   
   // Game systems
   private weaponManager: WeaponManager;
@@ -137,8 +141,13 @@ export class DungeonScene implements IScene {
     this.turnElement = document.getElementById('turn-stat')!;
     this.healthElement = document.getElementById('health-stat')!;
     this.healthStatContainer = this.healthElement.closest('.health-stat') as HTMLElement;
+    this.healthProgressElement = document.getElementById('health-progress')!;
+    this.levelElement = document.getElementById('level-stat')!;
+    this.xpElement = document.getElementById('xp-stat')!;
+    this.xpProgressElement = document.getElementById('xp-progress')!;
     
-    if (!this.timeElement || !this.scoreElement || !this.turnElement || !this.healthElement) {
+    if (!this.timeElement || !this.scoreElement || !this.turnElement || !this.healthElement || 
+        !this.healthProgressElement || !this.levelElement || !this.xpElement || !this.xpProgressElement) {
       console.error('Failed to find DOM elements for stats display');
     }
   }
@@ -212,6 +221,8 @@ export class DungeonScene implements IScene {
           this.handleGameOver();
         } else {
           this.runState.addEnemyDefeated();
+          // Award XP for enemy kill
+          this.player.addXP(GAME_CONFIG.XP_ENEMY_KILL);
         }
       }
     }
@@ -240,24 +251,38 @@ export class DungeonScene implements IScene {
     }
     
     // Update health
-    if (this.healthElement && this.healthStatContainer) {
+    if (this.healthElement && this.healthStatContainer && this.healthProgressElement) {
       const hp = this.player.getHealth();
       const maxHp = this.player.getMaxHealth();
       this.healthElement.textContent = `${hp}/${maxHp}`;
       
-      // Change health color based on percentage
+      // Update health progress bar
       const healthPercentage = hp / maxHp;
+      this.healthProgressElement.style.width = `${healthPercentage * 100}%`;
       
-      // Remove existing health classes
+      // Change health color based on percentage
       this.healthStatContainer.classList.remove('low-health', 'critical-health');
+      this.healthProgressElement.parentElement?.classList.remove('low-health', 'critical-health');
       
       if (healthPercentage > 0.6) {
         // Green is default, no class needed
       } else if (healthPercentage > 0.3) {
         this.healthStatContainer.classList.add('low-health');
+        this.healthProgressElement.parentElement?.classList.add('low-health');
       } else {
         this.healthStatContainer.classList.add('critical-health');
+        this.healthProgressElement.parentElement?.classList.add('critical-health');
       }
+    }
+    
+    // Update level and XP
+    if (this.levelElement && this.xpElement && this.xpProgressElement) {
+      this.levelElement.textContent = this.player.getLevel().toString();
+      this.xpElement.textContent = `${this.player.getCurrentXP()}/${this.player.getXPToNextLevel()}`;
+      
+      // Update XP progress bar
+      const xpProgress = this.player.getProgressToNextLevel();
+      this.xpProgressElement.style.width = `${xpProgress * 100}%`;
     }
   }
 

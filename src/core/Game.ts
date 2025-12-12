@@ -37,7 +37,7 @@ export class Game {
     // Set up PIXI ticker for game loop
     this.app.ticker.add((ticker: PIXI.Ticker) => {
       if (this.isRunning) {
-        this.update(ticker.deltaTime / 1000); // Convert to seconds
+        this.update(ticker.deltaTime); // Pass milliseconds directly
       }
     });
   }
