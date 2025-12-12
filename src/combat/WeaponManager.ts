@@ -10,7 +10,7 @@ export class WeaponManager {
   private weaponSlots: WeaponSlot[];
   private activeSlotIndex: number = 0;
 
-  constructor(maxSlots: number = 1) {
+  constructor(maxSlots: number = 4) {
     this.weaponSlots = Array(maxSlots).fill(null).map(() => ({
       weapon: null,
       isActive: false,
@@ -139,7 +139,44 @@ export class WeaponManager {
     });
   }
 
-  // TODO: Implement weapon switching with keyboard input
-  // TODO: Implement weapon upgrade system
+  // NEW: Get all weapon slots for UI display
+  public getAllWeaponSlots(): WeaponSlot[] {
+    return [...this.weaponSlots];
+  }
+
+  // NEW: Switch to next weapon (for cycling)
+  public switchToNextWeapon(): boolean {
+    const availableSlots = this.weaponSlots
+      .map((slot, index) => ({ slot, index }))
+      .filter(({ slot }) => slot.weapon !== null);
+
+    if (availableSlots.length <= 1) {
+      return false; // No other weapons to switch to
+    }
+
+    const currentIndex = availableSlots.findIndex(({ index }) => index === this.activeSlotIndex);
+    const nextIndex = (currentIndex + 1) % availableSlots.length;
+    this.activeSlotIndex = availableSlots[nextIndex].index;
+    
+    return true;
+  }
+
+  // NEW: Switch to previous weapon (for cycling)
+  public switchToPreviousWeapon(): boolean {
+    const availableSlots = this.weaponSlots
+      .map((slot, index) => ({ slot, index }))
+      .filter(({ slot }) => slot.weapon !== null);
+
+    if (availableSlots.length <= 1) {
+      return false; // No other weapons to switch to
+    }
+
+    const currentIndex = availableSlots.findIndex(({ index }) => index === this.activeSlotIndex);
+    const prevIndex = currentIndex === 0 ? availableSlots.length - 1 : currentIndex - 1;
+    this.activeSlotIndex = availableSlots[prevIndex].index;
+    
+    return true;
+  }
+
   // TODO: Implement weapon pickup system
 }

@@ -1,4 +1,5 @@
 import { Entity, Position } from '../entities/Entity.js';
+import { Enemy } from '../entities/Enemy.js';
 import { Room } from '../dungeon/Room.js';
 import { Projectile } from '../combat/Projectile.js';
 
@@ -261,24 +262,31 @@ export class CollisionSystem {
     }
 
     // Only enemies can merge (not player)
-    if (a.constructor.name !== 'Enemy' || b.constructor.name !== 'Enemy') {
+    if (!this.isEnemy(a) || !this.isEnemy(b)) {
       return false;
     }
 
     // Use Enemy's canMergeWith method if available
-    if ('canMergeWith' in a && typeof a.canMergeWith === 'function') {
-      return (a as any).canMergeWith(b);
+    if (this.isEnemy(a) && 'canMergeWith' in a && typeof a.canMergeWith === 'function') {
+      return (a as Enemy).canMergeWith(b);
     }
 
     return false;
   }
 
+  // Helper method to check if entity is an Enemy
+  private isEnemy(entity: Entity): entity is Enemy {
+    return entity instanceof Enemy;
+  }
+
   public resolveEnemyStacks(): void {
+    console.log(`🔍 CHECKING FOR ENEMY STACKS... Total entities: ${this.entities.length}`);
+    
     // Group entities by position
-    const positionMap = new Map<string, Entity[]>();
+    const positionMap = new Map<string, Enemy[]>();
     
     for (const entity of this.entities) {
-      if (entity.isDead() || entity.constructor.name !== 'Enemy') {
+      if (entity.isDead() || !this.isEnemy(entity)) {
         continue;
       }
 
@@ -297,11 +305,18 @@ export class CollisionSystem {
         continue; // No stacking needed
       }
 
+      // NEW: Debug logging to track merging
+      console.log(`🔀 RESOLVING STACK: ${entitiesAtPos.length} enemies at ${posKey}`);
+      for (let i = 0; i < entitiesAtPos.length; i++) {
+        const enemy = entitiesAtPos[i];
+        console.log(`  Enemy ${i}: level ${enemy.getLevel()}, type ${enemy.getType()}`);
+      }
+
       // NEW: Deterministic merge ordering
       // Sort by level descending, then ID ascending
       entitiesAtPos.sort((a, b) => {
-        const levelA = (a as any).getLevel ? (a as any).getLevel() : 1;
-        const levelB = (b as any).getLevel ? (b as any).getLevel() : 1;
+        const levelA = a.getLevel();
+        const levelB = b.getLevel();
         
         if (levelA !== levelB) {
           return levelB - levelA; // Higher level first
@@ -311,28 +326,30 @@ export class CollisionSystem {
         return a.getId().localeCompare(b.getId());
       });
 
-      // Repeatedly merge until only one enemy remains
-      let survivingEnemies = [...entitiesAtPos];
+      // FIXED: Process merging without array reference issues
+      // Use a Set to track which enemies to remove
+      const enemiesToRemove = new Set<Enemy>();
       
-      while (survivingEnemies.length > 1) {
-        // Take top two enemies for merging
-        const enemyA = survivingEnemies[0];
-        const enemyB = survivingEnemies[1];
+      // Start with the highest level enemy as survivor
+      let survivor = entitiesAtPos[0];
+      
+      // Merge all other enemies into the survivor
+      for (let i = 1; i < entitiesAtPos.length; i++) {
+        const enemyToAbsorb = entitiesAtPos[i];
+        
+        console.log(`⚡ MERGING: Survivor (level ${survivor.getLevel()}) absorbing Enemy (level ${enemyToAbsorb.getLevel()})`);
         
         // Perform fusion using Enemy's mergeWith method (which uses FusionResolver)
-        (enemyA as any).mergeWith(enemyB);
+        survivor.mergeWith(enemyToAbsorb);
         
-        // Remove the absorbed enemy from entities array
-        const index = this.entities.indexOf(enemyB);
-        if (index !== -1) {
-          this.entities.splice(index, 1);
-        }
+        // Mark this enemy for removal
+        enemiesToRemove.add(enemyToAbsorb);
         
-        // Remove from surviving enemies list
-        survivingEnemies.splice(1, 1);
-        
-        // Continue with remaining enemies
+        console.log(`✅ FUSION COMPLETE: New survivor level ${survivor.getLevel()}`);
       }
+      
+      // Remove all absorbed enemies from main entities array
+      this.entities = this.entities.filter(entity => !enemiesToRemove.has(entity as Enemy));
     }
   }
 

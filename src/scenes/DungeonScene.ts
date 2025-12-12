@@ -17,6 +17,7 @@ import { CollisionSystem } from '../systems/CollisionSystem.js';
 import { RunState } from '../meta/RunState.js';
 import { InputEvent } from '../core/InputManager.js';
 import { BloodEffectManager } from '../effects/BloodEffectManager.js';
+import { WeaponUI } from '../ui/WeaponUI.js';
 
 export class DungeonScene implements IScene {
   public container: PIXI.Container; // Public for IScene
@@ -47,6 +48,7 @@ export class DungeonScene implements IScene {
   private collisionSystem!: CollisionSystem;
   private runState: RunState;
   private bloodEffectManager: BloodEffectManager;
+  private weaponUI!: WeaponUI;
   
   // Visual elements
   private tileGraphics: PIXI.Graphics[][] = [];
@@ -76,6 +78,9 @@ export class DungeonScene implements IScene {
     // Create enemies
     this.enemies = EnemyFactory.createStandardEnemySet(enemySpawnPositions);
     
+    // Initialize WeaponUI
+    this.weaponUI = new WeaponUI(this.weaponManager);
+    
     // Initialize systems
     this.collisionSystem = new CollisionSystem(this.room, [this.player, ...this.enemies]);
     this.turnSystem = new TurnSystem(
@@ -84,12 +89,16 @@ export class DungeonScene implements IScene {
       this.room,
       this.weaponManager,
       this.damageSystem,
-      this.collisionSystem
+      this.collisionSystem,
+      this.weaponUI
     );
     
     // Equip player with starting weapon
     const startWeapon = WeaponFactory.createShortSword();
     this.weaponManager.addWeapon(startWeapon);
+    
+    // Add some test weapons for testing
+    this.addTestWeapons();
     
     // Create visual elements
     this.createTileGraphics();
@@ -108,8 +117,29 @@ export class DungeonScene implements IScene {
     // Start timer
     this.timeSystem.start();
     
+    // Initial UI update
+    this.weaponUI.update();
+    
     // Initial render
     this.render();
+  }
+
+  private addTestWeapons(): void {
+    // Add some additional weapons for testing the 4-slot system
+    // Note: For now, we'll just add the same weapon type to different slots
+    // In a real game, you'd have different weapon types
+    
+    // Add weapon to slot 1 (index 1)
+    const weapon1 = WeaponFactory.createShortSword();
+    if (weapon1) {
+      this.weaponManager.addWeapon(weapon1, 1);
+    }
+    
+    // Add weapon to slot 2 (index 2) - just another short sword for testing
+    const weapon2 = WeaponFactory.createShortSword();
+    if (weapon2) {
+      this.weaponManager.addWeapon(weapon2, 2);
+    }
   }
 
   private createTileGraphics(): void {
@@ -164,12 +194,23 @@ export class DungeonScene implements IScene {
     const inputManager = this.game.getInputManager();
     
     // Set up key press handler
-    const callback = (key: string, direction: string | undefined) => {
+    const callback = (key: string, direction: string | undefined, slotIndex?: number) => {
       if (this.turnSystem.getCurrentPhase() === 'WAITING_FOR_INPUT') {
-        const input: InputEvent = {
-          type: key === 'Space' ? 'wait' : 'move',
-          direction: direction as any,
-        };
+        let input: InputEvent;
+        
+        if (slotIndex !== undefined) {
+          // Weapon switching input
+          input = {
+            type: 'weapon_switch',
+            slotIndex: slotIndex,
+          };
+        } else {
+          // Movement or wait input
+          input = {
+            type: key === 'Space' ? 'wait' : 'move',
+            direction: direction as any,
+          };
+        }
         
         this.turnSystem.submitInput(input);
       }
@@ -323,6 +364,11 @@ export class DungeonScene implements IScene {
     
     // Clean up blood effects
     this.bloodEffectManager.clear();
+    
+    // Clean up weapon UI
+    if (this.weaponUI) {
+      this.weaponUI.destroy();
+    }
     
     // Clean up graphics
     this.container.removeChildren();

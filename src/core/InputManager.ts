@@ -1,8 +1,9 @@
 import { GAME_CONFIG, MovementDirection } from './Config.js';
 
 export interface InputEvent {
-  type: 'move' | 'wait';
+  type: 'move' | 'wait' | 'weapon_switch';
   direction?: MovementDirection;
+  slotIndex?: number;
 }
 
 export class InputManager {
@@ -25,19 +26,31 @@ export class InputManager {
     
     this.keysPressed.add(event.code);
     
+    // Check for weapon switching input first (number keys 1-4)
+    const slotIndex = this.getWeaponSlotFromKey(event.code);
+    if (slotIndex !== null) {
+      this.eventQueue.push({ type: 'weapon_switch', slotIndex });
+      
+      // Call stored callback if it exists
+      if ((this as any).keyPressCallback) {
+        (this as any).keyPressCallback(event.code, undefined, slotIndex);
+      }
+      return;
+    }
+    
     // Check for movement input
     const direction = this.getDirectionFromKey(event.code);
     if (direction) {
       this.eventQueue.push({ type: 'move', direction });
       
-      // Call the stored callback if it exists
+      // Call stored callback if it exists
       if ((this as any).keyPressCallback) {
         (this as any).keyPressCallback(event.code, direction);
       }
     } else if (event.code === 'Space') {
       this.eventQueue.push({ type: 'wait' });
       
-      // Call the stored callback if it exists
+      // Call stored callback if it exists
       if ((this as any).keyPressCallback) {
         (this as any).keyPressCallback('Space', undefined);
       }
@@ -46,6 +59,22 @@ export class InputManager {
 
   private handleKeyUp(event: KeyboardEvent): void {
     this.keysPressed.delete(event.code);
+  }
+
+  private getWeaponSlotFromKey(keyCode: string): number | null {
+    // Number keys 1-4 for weapon slots
+    if (keyCode === 'Digit1') return 0;
+    if (keyCode === 'Digit2') return 1;
+    if (keyCode === 'Digit3') return 2;
+    if (keyCode === 'Digit4') return 3;
+    
+    // Also support numpad 1-4
+    if (keyCode === 'Numpad1') return 0;
+    if (keyCode === 'Numpad2') return 1;
+    if (keyCode === 'Numpad3') return 2;
+    if (keyCode === 'Numpad4') return 3;
+    
+    return null;
   }
 
   private getDirectionFromKey(keyCode: string): MovementDirection | null {

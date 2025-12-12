@@ -6,6 +6,8 @@ import { WeaponManager } from '../combat/WeaponManager.js';
 import { DamageSystem, DamageEvent } from '../combat/DamageSystem.js';
 import { AttackType } from '../combat/Weapon.js';
 import { CollisionSystem } from './CollisionSystem.js';
+import { WeaponUI } from '../ui/WeaponUI.js';
+import { Entity } from '../entities/Entity.js';
 
 export enum TurnPhase {
   WAITING_FOR_INPUT = 'WAITING_FOR_INPUT',
@@ -34,6 +36,7 @@ export class TurnSystem {
   private damageSystem: DamageSystem;
   private collisionSystem: CollisionSystem;
   private pendingInput: InputEvent | null = null;
+  private weaponUI?: WeaponUI;
 
   constructor(
     player: Player,
@@ -41,7 +44,8 @@ export class TurnSystem {
     room: Room,
     weaponManager: WeaponManager,
     damageSystem: DamageSystem,
-    collisionSystem: CollisionSystem
+    collisionSystem: CollisionSystem,
+    weaponUI?: WeaponUI
   ) {
     this.state = {
       currentTurn: 1,
@@ -58,6 +62,7 @@ export class TurnSystem {
     this.weaponManager = weaponManager;
     this.damageSystem = damageSystem;
     this.collisionSystem = collisionSystem;
+    this.weaponUI = weaponUI;
   }
 
   public getCurrentTurn(): number {
@@ -106,6 +111,12 @@ export class TurnSystem {
     if (this.pendingInput) {
       this.processPlayerInput(this.pendingInput);
       this.pendingInput = null;
+      
+      // Weapon switching doesn't end turn, so stay in waiting phase
+      if (this.state.phase === TurnPhase.WAITING_FOR_INPUT) {
+        return true;
+      }
+      
       this.state.phase = TurnPhase.PLAYER_MOVING;
       return true;
     }
@@ -174,6 +185,12 @@ export class TurnSystem {
 
     // Update weapon cooldowns
     this.weaponManager.updateAllCooldowns();
+    
+    // Update weapon UI after cooldowns
+    if (this.weaponUI) {
+      this.weaponUI.update();
+    }
+    
     this.state.weaponsAttacked = true;
     this.state.phase = TurnPhase.PROJECTILES_MOVING;
     return true;
@@ -222,18 +239,110 @@ export class TurnSystem {
   }
 
   private processPlayerInput(input: InputEvent): void {
-    if (input.type === 'move' && input.direction) {
-      const playerPos = this.player.getPosition();
-      const movement = this.getPlayerMovement(input.direction);
-      const newX = playerPos.x + movement.x;
-      const newY = playerPos.y + movement.y;
+    switch (input.type) {
+      case 'weapon_switch':
+        if (input.slotIndex !== undefined) {
+          this.handleWeaponSwitch(input.slotIndex);
+        }
+        break;
+        
+      case 'move':
+        if (input.direction) {
+          this.handleMovement(input.direction);
+        }
+        break;
+        
+      case 'wait':
+        // Player waited - this ends turn
+        break;
+    }
+  }
 
-      // Use CollisionSystem to check if player can move to target position
-      if (this.collisionSystem.canMoveTo(this.player, newX, newY)) {
-        this.player.moveTo(newX, newY);
+  private handleWeaponSwitch(slotIndex: number): void {
+    const weapon = this.weaponManager.getWeaponAt(slotIndex);
+    if (weapon) {
+      const previousSlot = this.weaponManager.getActiveSlotIndex();
+      const success = this.weaponManager.setActiveSlot(slotIndex);
+      
+      if (success) {
+        console.log(`Switched to weapon slot ${slotIndex + 1}: ${weapon.name}`);
+        
+        // Update UI
+        if (this.weaponUI) {
+          this.weaponUI.update();
+          this.weaponUI.highlightSlot(slotIndex);
+        }
+        
+        // Weapon switching doesn't end turn, so stay in WAITING_FOR_INPUT phase
+        return;
+      } else {
+        console.log(`Failed to switch to weapon slot ${slotIndex + 1}`);
+        
+        // Show feedback if switch failed
+        if (this.weaponUI) {
+          this.weaponUI.showWeaponUnavailableFeedback();
+        }
+      }
+    } else {
+      console.log(`No weapon in slot ${slotIndex + 1}`);
+      
+      // Show feedback for empty slot
+      if (this.weaponUI) {
+        this.weaponUI.showWeaponUnavailableFeedback();
       }
     }
-    // 'wait' input doesn't move but still counts as a turn
+    
+    // Stay in waiting phase since weapon switch doesn't end turn
+    this.state.phase = TurnPhase.WAITING_FOR_INPUT;
+  }
+
+  private handleMovement(direction: string): void {
+    const playerPos = this.player.getPosition();
+    const movement = this.getPlayerMovement(direction);
+    const newX = playerPos.x + movement.x;
+    const newY = playerPos.y + movement.y;
+
+    // Use CollisionSystem to check if player can move to target position
+    if (this.collisionSystem.canMoveTo(this.player, newX, newY)) {
+      this.player.moveTo(newX, newY);
+    } else {
+      // Check if player is trying to move into an enemy (bump damage)
+      const entityAtTarget = this.collisionSystem.getEntityAtPosition(newX, newY, this.player);
+      if (entityAtTarget && entityAtTarget !== this.player) {
+        // Apply bump damage
+        this.handleBumpDamage(entityAtTarget);
+        
+        // Trigger screen shake for collision feedback
+        if (this.weaponUI) {
+          this.weaponUI.triggerScreenShake();
+        }
+      }
+    }
+  }
+
+  private handleBumpDamage(enemy: Entity): void {
+    // Calculate bump damage based on player stats and active weapon
+    const activeWeapon = this.weaponManager.getActiveWeapon();
+    let bumpDamage = 5; // Base bump damage
+    
+    if (activeWeapon) {
+      // Add weapon damage to bump damage (reduced for bump)
+      bumpDamage += Math.floor(activeWeapon.damage * 0.3);
+    }
+    
+    // Add player level bonus
+    bumpDamage += this.player.getLevel() * 2;
+    
+    // Create damage event for bump damage
+    const damageEvent = this.damageSystem.createDamageEvent(
+      this.player,
+      enemy,
+      bumpDamage,
+      AttackType.MELEE
+    );
+    this.damageSystem.addDamageEvent(damageEvent);
+    
+    console.log(`Player bumped enemy for ${bumpDamage} damage`);
   }
 
   private getPlayerMovement(direction: string): { x: number; y: number } {
