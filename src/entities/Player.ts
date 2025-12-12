@@ -76,7 +76,9 @@ export class Player extends Entity {
   public update(deltaTime: number): void {
     // Update movement animation
     if (this.moveAnimation) {
-      this.moveAnimation.progress += deltaTime * 0.1; // Adjust speed as needed
+      // For turn-based games, use fixed animation duration instead of deltaTime
+      const animationSpeed = 0.1; // Animation duration in seconds (100ms)
+      this.moveAnimation.progress += deltaTime / animationSpeed;
       
       if (this.moveAnimation.progress >= 1) {
         this.moveAnimation = null;

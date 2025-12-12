@@ -42,19 +42,25 @@ export class TimeSystem {
 
   public update(): TimeEvent[] {
     const events: TimeEvent[] = [];
+    
+    // For turn-based games, time doesn't advance automatically
+    // Time only advances when advanceTurn() is called
+    return events;
+  }
+
+  public advanceTurn(): TimeEvent[] {
+    const events: TimeEvent[] = [];
 
     if (!this.isRunning || this.currentTime <= 0) {
       return events;
     }
 
-    const now = Date.now();
-    const deltaTime = (now - this.lastUpdateTime) / 1000; // Convert to seconds
-    this.lastUpdateTime = now;
-
+    // Advance time by 1 second per turn (adjust as needed)
+    const timePerTurn = 1; // 1 second per turn
     const previousTime = this.currentTime;
-    this.currentTime = Math.max(0, this.currentTime - deltaTime);
+    this.currentTime = Math.max(0, this.currentTime - timePerTurn);
 
-    // Check if timer expired this update
+    // Check if timer expired this turn
     if (previousTime > 0 && this.currentTime <= 0) {
       events.push({
         type: 'timer_expired',

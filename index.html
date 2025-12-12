@@ -56,6 +56,64 @@
             100% { transform: rotate(360deg); }
         }
         
+        #game-stats {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 20px;
+            background-color: rgba(0, 0, 0, 0.8);
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: 2px solid #444;
+            backdrop-filter: blur(5px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+            z-index: 10;
+        }
+        
+        .stat-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            font-weight: bold;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+        }
+        
+        .stat-label {
+            color: #aaa;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .stat-value {
+            color: #fff;
+            min-width: 60px;
+            text-align: right;
+        }
+        
+        .health-stat .stat-value {
+            color: #00ff00;
+            text-shadow: 0 0 4px currentColor;
+        }
+        
+        .health-stat.low-health .stat-value {
+            color: #ffff00;
+        }
+        
+        .health-stat.critical-health .stat-value {
+            color: #ff0000;
+            animation: pulse 0.5s ease-in-out infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        
         #game-info {
             position: absolute;
             bottom: 10px;
@@ -74,6 +132,24 @@
             <div class="loading-spinner"></div>
             Loading Micro Dungeons...
         </div>
+        <div id="game-stats" style="display: none;">
+            <div class="stat-item">
+                <span class="stat-label">Time:</span>
+                <span id="time-stat" class="stat-value">1:00</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Score:</span>
+                <span id="score-stat" class="stat-value">0</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-label">Turn:</span>
+                <span id="turn-stat" class="stat-value">1</span>
+            </div>
+            <div class="stat-item health-stat">
+                <span class="stat-label">HP:</span>
+                <span id="health-stat" class="stat-value">100/100</span>
+            </div>
+        </div>
         <div id="game-info" style="display: none;">
             Micro Dungeons v1.0.0 | PixiJS 8 + TypeScript
         </div>
@@ -87,6 +163,7 @@
             setTimeout(() => {
                 const loading = document.getElementById('loading');
                 const gameInfo = document.getElementById('game-info');
+                const gameStats = document.getElementById('game-stats');
                 
                 if (loading) {
                     loading.style.display = 'none';
@@ -94,6 +171,10 @@
                 
                 if (gameInfo) {
                     gameInfo.style.display = 'block';
+                }
+                
+                if (gameStats) {
+                    gameStats.style.display = 'flex';
                 }
             }, 1000);
         });

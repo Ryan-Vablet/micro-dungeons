@@ -113,9 +113,8 @@ export class TurnSystem {
     if (!this.player.isMoving()) {
       this.state.playerActed = true;
       this.state.phase = TurnPhase.ENEMY_TURN;
-      return true;
     }
-    return false;
+    return true;
   }
 
   private handleEnemyTurn(): boolean {
@@ -129,17 +128,23 @@ export class TurnSystem {
           // Enemy attacked or moved, handle damage/movement
           this.processEnemyAction(enemy);
         }
-        allEnemiesFinished = allEnemiesFinished && acted;
+      }
+    }
+
+    // Check if all enemies have finished their animations (not just acted)
+    for (const enemy of this.enemies) {
+      if (!enemy.isDead() && enemy.isMoving()) {
+        allEnemiesFinished = false;
+        break;
       }
     }
 
     if (allEnemiesFinished) {
       this.state.enemiesActed = true;
       this.state.phase = TurnPhase.WEAPONS_ATTACKING;
-      return true;
     }
 
-    return false;
+    return true;
   }
 
   private handleWeaponsAttacking(): boolean {

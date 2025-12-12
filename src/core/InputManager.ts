@@ -21,6 +21,7 @@ export class InputManager {
 
   private handleKeyDown(event: KeyboardEvent): void {
     if (!this.isEnabled) return;
+    console.log('Key down:', event.code);
     
     this.keysPressed.add(event.code);
     

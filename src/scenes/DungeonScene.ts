@@ -27,11 +27,12 @@ export class DungeonScene implements IScene {
   private enemies: Enemy[] = [];
   private room!: Room;
   
-  // UI elements
-  private timeText!: PIXI.Text;
-  private scoreText!: PIXI.Text;
-  private turnText!: PIXI.Text;
-  private healthText!: PIXI.Text;
+  // UI elements (DOM references)
+  private timeElement!: HTMLElement;
+  private scoreElement!: HTMLElement;
+  private turnElement!: HTMLElement;
+  private healthElement!: HTMLElement;
+  private healthStatContainer!: HTMLElement;
   
   // Game systems
   private weaponManager: WeaponManager;
@@ -43,20 +44,18 @@ export class DungeonScene implements IScene {
   
   // Visual elements
   private tileGraphics: PIXI.Graphics[][] = [];
-  private uiContainer: PIXI.Container;
   private gameContainer: PIXI.Container;
 
   constructor(game: Game) {
     this.game = game;
     this.app = game.getApp();
     this.container = new PIXI.Container();
-    this.uiContainer = new PIXI.Container();
     this.gameContainer = new PIXI.Container();
     
     this.runState = new RunState();
     this.weaponManager = new WeaponManager();
     this.damageSystem = new DamageSystem();
-    this.timeSystem = new TimeSystem();
+    this.timeSystem = new TimeSystem(GAME_CONFIG.TIMER_DURATION);
   }
 
   public init(): void {
@@ -91,9 +90,8 @@ export class DungeonScene implements IScene {
     // Set up input handling
     this.setupInputHandlers();
     
-    // Add containers to main container
+    // Add game container to main container (UI is now handled by DOM)
     this.container.addChild(this.gameContainer);
-    this.container.addChild(this.uiContainer);
     
     // Start timer
     this.timeSystem.start();
@@ -133,71 +131,16 @@ export class DungeonScene implements IScene {
   }
 
   private createUI(): void {
-    // Time display
-    this.timeText = new PIXI.Text({
-      text: 'Time: 1:00',
-      style: {
-        fontFamily: 'Arial',
-        fontSize: 16,
-        fill: 0xFFFFFF,
-        stroke: {
-          color: 0x000000,
-          width: 0,
-        },
-      },
-    });
-    this.timeText.position.set(10, 10);
+    // Get DOM elements
+    this.timeElement = document.getElementById('time-stat')!;
+    this.scoreElement = document.getElementById('score-stat')!;
+    this.turnElement = document.getElementById('turn-stat')!;
+    this.healthElement = document.getElementById('health-stat')!;
+    this.healthStatContainer = this.healthElement.closest('.health-stat') as HTMLElement;
     
-    // Score display
-    this.scoreText = new PIXI.Text({
-      text: 'Score: 0',
-      style: {
-        fontFamily: 'Arial',
-        fontSize: 16,
-        fill: 0xFFFFFF,
-        stroke: {
-          color: 0x000000,
-          width: 0,
-        },
-      },
-    });
-    this.scoreText.position.set(10, 30);
-    
-    // Turn display
-    this.turnText = new PIXI.Text({
-      text: 'Turn: 1',
-      style: {
-        fontFamily: 'Arial',
-        fontSize: 16,
-        fill: 0xFFFFFF,
-        stroke: {
-          color: 0x000000,
-          width: 0,
-        },
-      },
-    });
-    this.turnText.position.set(10, 50);
-    
-    // Health display
-    this.healthText = new PIXI.Text({
-      text: 'HP: 100/100',
-      style: {
-        fontFamily: 'Arial',
-        fontSize: 16,
-        fill: 0x00FF00,
-        stroke: {
-          color: 0x000000,
-          width: 0,
-        },
-      },
-    });
-    this.healthText.position.set(10, 70);
-    
-    // Add UI elements
-    this.uiContainer.addChild(this.timeText);
-    this.uiContainer.addChild(this.scoreText);
-    this.uiContainer.addChild(this.turnText);
-    this.uiContainer.addChild(this.healthText);
+    if (!this.timeElement || !this.scoreElement || !this.turnElement || !this.healthElement) {
+      console.error('Failed to find DOM elements for stats display');
+    }
   }
 
   private setupInputHandlers(): void {
@@ -220,15 +163,17 @@ export class DungeonScene implements IScene {
   }
 
   public update(deltaTime: number): void {
-    // Update time system
-    const timeEvents = this.timeSystem.update();
-    this.handleTimeEvents(timeEvents);
-    
     // Update turn system
     const gameContinues = this.turnSystem.update();
     if (!gameContinues) {
       this.handleGameOver();
       return;
+    }
+    
+    // Advance time when turn completes
+    if (this.turnSystem.getCurrentPhase() === 'TURN_COMPLETE') {
+      const timeEvents = this.timeSystem.advanceTurn();
+      this.handleTimeEvents(timeEvents);
     }
     
     // Update entities
@@ -280,27 +225,39 @@ export class DungeonScene implements IScene {
 
   private updateUI(): void {
     // Update time
-    this.timeText.text = `Time: ${this.timeSystem.getFormattedTimeRemaining()}`;
+    if (this.timeElement) {
+      this.timeElement.textContent = this.timeSystem.getFormattedTimeRemaining();
+    }
     
     // Update score
-    this.scoreText.text = `Score: ${this.runState.getScore()}`;
+    if (this.scoreElement) {
+      this.scoreElement.textContent = this.runState.getScore().toString();
+    }
     
     // Update turn
-    this.turnText.text = `Turn: ${this.turnSystem.getCurrentTurn()}`;
+    if (this.turnElement) {
+      this.turnElement.textContent = this.turnSystem.getCurrentTurn().toString();
+    }
     
     // Update health
-    const hp = this.player.getHealth();
-    const maxHp = this.player.getMaxHealth();
-    this.healthText.text = `HP: ${hp}/${maxHp}`;
-    
-    // Change health color based on percentage
-    const healthPercentage = hp / maxHp;
-    if (healthPercentage > 0.6) {
-      this.healthText.style.fill = 0x00FF00; // Green
-    } else if (healthPercentage > 0.3) {
-      this.healthText.style.fill = 0xFFFF00; // Yellow
-    } else {
-      this.healthText.style.fill = 0xFF0000; // Red
+    if (this.healthElement && this.healthStatContainer) {
+      const hp = this.player.getHealth();
+      const maxHp = this.player.getMaxHealth();
+      this.healthElement.textContent = `${hp}/${maxHp}`;
+      
+      // Change health color based on percentage
+      const healthPercentage = hp / maxHp;
+      
+      // Remove existing health classes
+      this.healthStatContainer.classList.remove('low-health', 'critical-health');
+      
+      if (healthPercentage > 0.6) {
+        // Green is default, no class needed
+      } else if (healthPercentage > 0.3) {
+        this.healthStatContainer.classList.add('low-health');
+      } else {
+        this.healthStatContainer.classList.add('critical-health');
+      }
     }
   }
 
@@ -317,7 +274,6 @@ export class DungeonScene implements IScene {
     
     // Clean up graphics
     this.container.removeChildren();
-    this.uiContainer.removeChildren();
     this.gameContainer.removeChildren();
     
     // Clear tile graphics
