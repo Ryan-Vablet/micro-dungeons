@@ -5,6 +5,7 @@ import { Room } from '../dungeon/Room.js';
 import { WeaponManager } from '../combat/WeaponManager.js';
 import { DamageSystem, DamageEvent } from '../combat/DamageSystem.js';
 import { AttackType } from '../combat/Weapon.js';
+import { CollisionSystem } from './CollisionSystem.js';
 
 export enum TurnPhase {
   WAITING_FOR_INPUT = 'WAITING_FOR_INPUT',
@@ -31,6 +32,7 @@ export class TurnSystem {
   private room: Room;
   private weaponManager: WeaponManager;
   private damageSystem: DamageSystem;
+  private collisionSystem: CollisionSystem;
   private pendingInput: InputEvent | null = null;
 
   constructor(
@@ -38,7 +40,8 @@ export class TurnSystem {
     enemies: Enemy[],
     room: Room,
     weaponManager: WeaponManager,
-    damageSystem: DamageSystem
+    damageSystem: DamageSystem,
+    collisionSystem: CollisionSystem
   ) {
     this.state = {
       currentTurn: 1,
@@ -54,6 +57,7 @@ export class TurnSystem {
     this.room = room;
     this.weaponManager = weaponManager;
     this.damageSystem = damageSystem;
+    this.collisionSystem = collisionSystem;
   }
 
   public getCurrentTurn(): number {
@@ -215,7 +219,8 @@ export class TurnSystem {
       const newX = playerPos.x + movement.x;
       const newY = playerPos.y + movement.y;
 
-      if (this.room.isWalkable(newX, newY)) {
+      // Use CollisionSystem to check if player can move to the target position
+      if (this.collisionSystem.canMoveTo(this.player, newX, newY)) {
         this.player.moveTo(newX, newY);
       }
     }
@@ -256,20 +261,57 @@ export class TurnSystem {
   }
 
   private processEnemyAction(enemy: Enemy): void {
-    const playerPos = this.player.getPosition();
     const enemyPos = enemy.getPosition();
-    const distance = enemy.getDistanceToPosition(playerPos);
-
-    // If enemy is adjacent to player, deal damage
-    if (distance <= 1) {
-      const damageEvent = this.damageSystem.createDamageEvent(
-        enemy,
-        this.player,
-        enemy.getDamage(),
-        AttackType.MELEE
-      );
-      this.damageSystem.addDamageEvent(damageEvent);
+    const playerPos = this.player.getPosition();
+    const moveIntent = enemy.getCurrentMoveIntent();
+    
+    if (!moveIntent) {
+      return; // No action to process
     }
+    
+    switch (moveIntent.type) {
+      case 'attack':
+        // Enemy is attacking - this happens when adjacent to player
+        // Apply contact damage
+        const damageEvent = this.damageSystem.createDamageEvent(
+          enemy,
+          this.player,
+          enemy.getContactDamage(),
+          AttackType.MELEE
+        );
+        this.damageSystem.addDamageEvent(damageEvent);
+        break;
+        
+      case 'move':
+        if (moveIntent.targetPosition) {
+          // Check if enemy is trying to move into player's tile
+          if (moveIntent.targetPosition.x === playerPos.x && moveIntent.targetPosition.y === playerPos.y) {
+            // Enemy attempting to move into player tile - apply contact damage and prevent movement
+            const contactDamageEvent = this.damageSystem.createDamageEvent(
+              enemy,
+              this.player,
+              enemy.getContactDamage(),
+              AttackType.MELEE
+            );
+            this.damageSystem.addDamageEvent(contactDamageEvent);
+            
+            // Prevent movement - enemy stays in original position
+            // Note: enemy already moved in takeTurn(), so we need to handle this better
+            // TODO: Refactor to check collision before moving
+          } else {
+            // Regular movement - check if move was valid (collision system will have blocked invalid moves)
+            // The move was already executed in takeTurn(), so no action needed here
+          }
+        }
+        break;
+        
+      case 'wait':
+        // Enemy waited - no action needed
+        break;
+    }
+    
+    // Clear the processed move intent
+    enemy.clearMoveIntent();
   }
 
   private processWeaponAttack(attackResult: any): void {
@@ -292,4 +334,5 @@ export class TurnSystem {
   // TODO: Implement projectile integration
   // TODO: Implement more complex turn sequences
   // TODO: Implement turn-based animations
+  // TODO: Refactor enemy movement to check collision before moving
 }

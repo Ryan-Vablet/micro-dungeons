@@ -7,18 +7,23 @@ export enum EnemyType {
   // TODO: Add more enemy types later
 }
 
+export interface MoveIntent {
+  type: 'move' | 'attack' | 'wait';
+  targetPosition?: Position;
+}
+
 export interface EnemyAI {
-  decideMove(enemy: Enemy, player: Position, room: any): Position | null;
+  decideMove(enemy: Enemy, player: Position, room: any): MoveIntent;
 }
 
 export class SlimeAI implements EnemyAI {
-  decideMove(enemy: Enemy, player: Position, room: any): Position | null {
+  decideMove(enemy: Enemy, player: Position, room: any): MoveIntent {
     const enemyPos = enemy.getPosition();
     const distance = enemy.getDistanceToPosition(player);
     
-    // If adjacent to player, attack (return current position to indicate attack)
+    // If adjacent to player, attack
     if (distance <= 1) {
-      return enemyPos;
+      return { type: 'attack' };
     }
     
     // Otherwise, move towards player
@@ -46,7 +51,11 @@ export class SlimeAI implements EnemyAI {
       }
     }
     
-    return bestMove;
+    if (bestMove) {
+      return { type: 'move', targetPosition: bestMove };
+    }
+    
+    return { type: 'wait' };
   }
 }
 
@@ -57,6 +66,7 @@ export class Enemy extends Entity {
   private moveAnimation: { from: Position; to: Position; progress: number } | null = null;
   private lastTurnMoved: number = 0;
   private speedMultiplier: number = GAME_CONFIG.ENEMY_SPEED_MULTIPLIER;
+  private currentMoveIntent: MoveIntent | null = null;
 
   constructor(x: number, y: number, type: EnemyType = EnemyType.SLIME) {
     super(x, y, GAME_CONFIG.ENEMY_HEALTH);
@@ -116,23 +126,37 @@ export class Enemy extends Entity {
       return false; // Already moved this turn
     }
     
-    const targetPosition = this.ai.decideMove(this, playerPosition, room);
+    this.currentMoveIntent = this.ai.decideMove(this, playerPosition, room);
     
-    if (targetPosition) {
-      // Check if this is an attack (same position as current)
-      if (targetPosition.x === this.position.x && targetPosition.y === this.position.y) {
-        // Attack action
-        this.lastTurnMoved = currentTurn;
-        return true; // Indicates attack
-      } else {
-        // Move action
-        this.moveTo(targetPosition.x, targetPosition.y);
-        this.lastTurnMoved = currentTurn;
-        return true;
+    if (this.currentMoveIntent) {
+      switch (this.currentMoveIntent.type) {
+        case 'attack':
+          this.lastTurnMoved = currentTurn;
+          return true; // Indicates attack action
+          
+        case 'move':
+          if (this.currentMoveIntent.targetPosition) {
+            this.moveTo(this.currentMoveIntent.targetPosition.x, this.currentMoveIntent.targetPosition.y);
+            this.lastTurnMoved = currentTurn;
+            return true;
+          }
+          break;
+          
+        case 'wait':
+          this.lastTurnMoved = currentTurn;
+          return true; // Wait action counts as a turn
       }
     }
     
     return false;
+  }
+
+  public getCurrentMoveIntent(): MoveIntent | null {
+    return this.currentMoveIntent;
+  }
+
+  public clearMoveIntent(): void {
+    this.currentMoveIntent = null;
   }
 
   public moveTo(x: number, y: number): void {
@@ -152,6 +176,11 @@ export class Enemy extends Entity {
 
   public getDamage(): number {
     return GAME_CONFIG.ENEMY_DAMAGE;
+  }
+
+  // Add contact damage property (can be overridden by specific enemy types)
+  public getContactDamage(): number {
+    return this.getDamage();
   }
 
   public update(deltaTime: number): void {
@@ -203,6 +232,7 @@ export class Enemy extends Entity {
   public reset(): void {
     this.lastTurnMoved = 0;
     this.moveAnimation = null;
+    this.currentMoveIntent = null;
     this.health = this.maxHealth;
     this.isAlive = true;
     this.createGraphics();

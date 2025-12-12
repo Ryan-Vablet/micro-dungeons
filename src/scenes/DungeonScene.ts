@@ -80,7 +80,8 @@ export class DungeonScene implements IScene {
       this.enemies,
       this.room,
       this.weaponManager,
-      this.damageSystem
+      this.damageSystem,
+      this.collisionSystem
     );
     
     // Equip player with starting weapon

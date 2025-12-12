@@ -47,6 +47,33 @@ export class CollisionSystem {
     return null;
   }
 
+  public isTileOccupied(x: number, y: number, excludeEntity?: Entity): boolean {
+    for (const entity of this.entities) {
+      if (entity !== excludeEntity && !entity.isDead() && entity.isAtPosition(x, y)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public getEntityAtPosition(x: number, y: number, excludeEntity?: Entity): Entity | null {
+    for (const entity of this.entities) {
+      if (entity !== excludeEntity && !entity.isDead() && entity.isAtPosition(x, y)) {
+        return entity;
+      }
+    }
+    return null;
+  }
+
+  public getContactDamageAmount(entity: Entity): number {
+    // For now, use enemy's getContactDamage() method
+    // TODO: Add contactDamage property to Entity interface when needed
+    if ('getContactDamage' in entity && typeof entity.getContactDamage === 'function') {
+      return (entity as any).getContactDamage();
+    }
+    return 0;
+  }
+
   public getEntitiesAt(position: Position): Entity[] {
     return this.entities.filter(entity => 
       !entity.isDead() && entity.isAtPosition(position.x, position.y)
