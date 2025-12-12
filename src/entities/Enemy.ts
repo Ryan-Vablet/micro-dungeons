@@ -1,6 +1,7 @@
 import * as PIXI from 'pixi.js';
 import { Entity, Position } from './Entity.js';
 import { GAME_CONFIG } from '../core/Config.js';
+import { CoreAttack, ModId, FusionResolver } from '../combat/FusionResolver.js';
 
 export enum EnemyType {
   SLIME = 'SLIME',
@@ -67,15 +68,38 @@ export class Enemy extends Entity {
   private lastTurnMoved: number = 0;
   private speedMultiplier: number = GAME_CONFIG.ENEMY_SPEED_MULTIPLIER;
   private currentMoveIntent: MoveIntent | null = null;
-  private tier: number = 1; // Tier 1-4 for merging system
+  
+  // NEW: Core+Mods fusion system properties
+  private baseType: string; // Replaces tier for fusion system
+  private level: number; // Can exceed 5
+  private coreAttack: CoreAttack;
+  private mods: ModId[];
+  private xpValue: number;
 
-  constructor(x: number, y: number, type: EnemyType = EnemyType.SLIME, tier: number = 1) {
+  constructor(x: number, y: number, type: EnemyType = EnemyType.SLIME, level: number = 1) {
     super(x, y, GAME_CONFIG.ENEMY_HEALTH);
     this.type = type;
-    this.tier = Math.max(1, Math.min(4, tier)); // Clamp tier to 1-4
+    this.baseType = type.toString();
+    this.level = Math.max(1, level); // Level can exceed 5 now
+    this.mods = []; // Start with no mods
+    this.xpValue = GAME_CONFIG.XP_ENEMY_KILL * this.level;
+    
+    // Assign core attack based on enemy type (data-driven design)
+    this.coreAttack = this.assignCoreAttack(type);
+    
     this.ai = this.createAI(type);
     this.graphics = new PIXI.Graphics();
     this.createGraphics();
+  }
+
+  private assignCoreAttack(type: EnemyType): CoreAttack {
+    // Data-driven core attack assignment
+    switch (type) {
+      case EnemyType.SLIME:
+        return CoreAttack.MELEE; // Slimes are melee by default
+      default:
+        return CoreAttack.MELEE; // Default to melee
+    }
   }
 
   private createAI(type: EnemyType): EnemyAI {
@@ -90,9 +114,9 @@ export class Enemy extends Entity {
   private createGraphics(): void {
     this.graphics.clear();
     
-    // Draw enemy with tier-based color
-    const tierColor = this.getTierColor();
-    this.graphics.fill({ color: tierColor });
+    // Use FusionResolver for color based on level
+    const levelColor = FusionResolver.getTintForEnemy(this, this.getCurrentTurn());
+    this.graphics.fill({ color: levelColor });
     this.graphics.roundRect(2, 2, GAME_CONFIG.TILE_SIZE - 4, GAME_CONFIG.TILE_SIZE - 4, 4);
     this.graphics.fill();
     
@@ -104,22 +128,11 @@ export class Enemy extends Entity {
     this.updatePosition();
   }
 
-  private getTierColor(): number {
-    // Tier color mapping: Red → Green → Blue → Purple
-    switch (this.tier) {
-      case 1: return 0xCC0000; // Red (base enemy color)
-      case 2: return 0x00CC00; // Green
-      case 3: return 0x0066CC; // Blue
-      case 4: return 0x9900CC; // Purple
-      default: return 0xCC0000; // Fallback to red
-    }
-  }
-
-  private updateVisualColor(): void {
-    // Update sprite color to match current tier
-    const tierColor = this.getTierColor();
+  // NEW: Update visual color for rainbow effect and level changes
+  public updateVisualColor(turnCount: number = 0): void {
+    const levelColor = FusionResolver.getTintForEnemy(this, turnCount);
     this.graphics.clear();
-    this.graphics.fill({ color: tierColor });
+    this.graphics.fill({ color: levelColor });
     this.graphics.roundRect(2, 2, GAME_CONFIG.TILE_SIZE - 4, GAME_CONFIG.TILE_SIZE - 4, 4);
     this.graphics.fill();
     
@@ -208,61 +221,102 @@ export class Enemy extends Entity {
     return GAME_CONFIG.ENEMY_DAMAGE;
   }
 
-  // Add contact damage property (scales with tier)
+  // Add contact damage property (scales with level)
   public getContactDamage(): number {
-    return this.getDamage() * this.tier; // Tier 1 = 1x, Tier 2 = 2x, etc.
+    return this.getDamage() * this.level; // Level 1 = 1x, Level 2 = 2x, etc.
   }
 
-  // Get max health (scales with tier)
+  // Get max health (scales with level)
   public getMaxHealth(): number {
-    return this.maxHealth * this.tier;
+    return this.maxHealth * this.level;
   }
 
-  // Get XP value (scales with tier)
+  // NEW: Core+Mods getter methods
+  public getCoreAttack(): CoreAttack {
+    return this.coreAttack;
+  }
+
+  public getMods(): ModId[] {
+    return [...this.mods]; // Return copy to prevent external modification
+  }
+
+  public getLevel(): number {
+    return this.level;
+  }
+
+  public getBaseType(): string {
+    return this.baseType;
+  }
+
   public getXPValue(): number {
-    return GAME_CONFIG.XP_ENEMY_KILL * this.tier;
+    return this.xpValue;
   }
 
-  // Tier management
-  public getTier(): number {
-    return this.tier;
+  // NEW: Core+Mods setter methods for fusion
+  public setCoreAttack(coreAttack: CoreAttack): void {
+    this.coreAttack = coreAttack;
   }
 
-  public setTier(tier: number): void {
-    this.tier = Math.max(1, Math.min(4, tier)); // Clamp to 1-4
-    this.maxHealth = GAME_CONFIG.ENEMY_HEALTH * this.tier;
-    this.createGraphics(); // Update visual
+  public setMods(mods: ModId[]): void {
+    this.mods = [...mods]; // Ensure it's a copy
   }
 
-  // Enemy merging logic
+  public setLevel(level: number): void {
+    this.level = Math.max(1, level); // Level can exceed 5
+    // Update max health based on new level
+    this.maxHealth = GAME_CONFIG.ENEMY_HEALTH * this.level;
+  }
+
+  public setMaxHealth(maxHealth: number): void {
+    this.maxHealth = Math.max(1, maxHealth);
+  }
+
+  public setHealth(health: number): void {
+    this.health = Math.max(0, Math.min(health, this.maxHealth));
+    this.isAlive = this.health > 0;
+  }
+
+  public setXpValue(xpValue: number): void {
+    this.xpValue = Math.max(0, xpValue);
+  }
+
+  // NEW: Helper method for current turn (for rainbow effect)
+  private getCurrentTurn(): number {
+    // This would ideally come from TurnSystem, but for now use a simple counter
+    // TODO: Pass turn count from TurnSystem to updateVisualColor
+    return Math.floor(Date.now() / 1000) % 360; // Simple time-based cycling
+  }
+
+  // Enemy merging logic (updated for fusion system)
   public canMergeWith(other: Enemy): boolean {
-    console.log(`Checking if can mergew ${this.type} (tier ${this.tier}) with ${other.type} (tier ${other.tier})`);
-    // Only same-type enemies can merge (for now)
-    return this.type === other.type && this.tier === other.tier && this.tier < 4;
+    // All enemies can now merge (not just same-type)
+    return true;
   }
 
   public mergeWith(other: Enemy): void {
-    console.log(`Merging ${this.type} (tier ${this.tier}) with ${other.type} (tier ${other.tier})`);
     if (!this.canMergeWith(other)) {
       return;
     }
     
-    // Increase tier
-    this.setTier(this.tier + 1);
+    // Use FusionResolver for deterministic fusion
+    const fusedEnemy = FusionResolver.fuseEnemies(this, other);
     
-    // Heal to full health for new tier
-    this.health = this.maxHealth;
-    this.isAlive = true;
-
-    // NEW: Update visual color to match new tier
+    // Copy fused properties back to this enemy
+    this.setLevel(fusedEnemy.getLevel());
+    this.setCoreAttack(fusedEnemy.getCoreAttack());
+    this.setMods(fusedEnemy.getMods());
+    this.setMaxHealth(fusedEnemy.getMaxHealth());
+    this.setHealth(fusedEnemy.getHealth());
+    this.setXpValue(fusedEnemy.getXPValue());
+    
+    // Update visual
     this.updateVisualColor();
   }
 
-  // Stub for future fusion logic
+  // Stub for future fusion logic (legacy compatibility)
   public handleFusionStub(other: Enemy): void {
-    // TODO: Implement cross-type fusion in future iteration
-    // For now, just log that fusion was attempted
-    console.log(`Fusion stub: ${this.type} + ${other.type} = ??`);
+    // Use new fusion system
+    this.mergeWith(other);
   }
 
   public update(deltaTime: number): void {
@@ -315,10 +369,13 @@ export class Enemy extends Entity {
     this.lastTurnMoved = 0;
     this.moveAnimation = null;
     this.currentMoveIntent = null;
-    this.tier = 1; // Reset to tier 1
+    this.level = 1; // Reset to level 1
+    this.mods = []; // Clear mods
+    this.coreAttack = this.assignCoreAttack(this.type); // Reset core attack
     this.health = GAME_CONFIG.ENEMY_HEALTH;
     this.maxHealth = GAME_CONFIG.ENEMY_HEALTH;
     this.isAlive = true;
+    this.xpValue = GAME_CONFIG.XP_ENEMY_KILL;
     this.createGraphics();
   }
 
@@ -328,5 +385,19 @@ export class Enemy extends Entity {
 
   public setSpeedMultiplier(multiplier: number): void {
     this.speedMultiplier = Math.max(0.1, multiplier); // Prevent zero or negative
+  }
+
+  // Legacy compatibility methods (deprecated but kept for backwards compatibility)
+  public getTier(): number {
+    return this.level; // Alias for level
+  }
+
+  public setTier(tier: number): void {
+    this.setLevel(tier); // Use new level system
+  }
+
+  private getTierColor(): number {
+    // Legacy method - delegate to FusionResolver
+    return FusionResolver.getTintForEnemy(this, this.getCurrentTurn());
   }
 }

@@ -211,6 +211,13 @@ export class TurnSystem {
     this.state.weaponsAttacked = false;
     this.state.projectilesMoved = false;
 
+    // NEW: Update enemy visual colors with current turn for rainbow effect
+    for (const enemy of this.enemies) {
+      if (!enemy.isDead()) {
+        (enemy as any).updateVisualColor(this.state.currentTurn);
+      }
+    }
+
     return true;
   }
 
@@ -221,7 +228,7 @@ export class TurnSystem {
       const newX = playerPos.x + movement.x;
       const newY = playerPos.y + movement.y;
 
-      // Use CollisionSystem to check if player can move to the target position
+      // Use CollisionSystem to check if player can move to target position
       if (this.collisionSystem.canMoveTo(this.player, newX, newY)) {
         this.player.moveTo(newX, newY);
       }
@@ -312,7 +319,7 @@ export class TurnSystem {
         break;
     }
     
-    // Clear the processed move intent
+    // Clear processed move intent
     enemy.clearMoveIntent();
   }
 

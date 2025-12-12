@@ -16,6 +16,7 @@ import { TimeSystem } from '../systems/TimeSystem.js';
 import { CollisionSystem } from '../systems/CollisionSystem.js';
 import { RunState } from '../meta/RunState.js';
 import { InputEvent } from '../core/InputManager.js';
+import { BloodEffectManager } from '../effects/BloodEffectManager.js';
 
 export class DungeonScene implements IScene {
   public container: PIXI.Container; // Public for IScene
@@ -45,6 +46,7 @@ export class DungeonScene implements IScene {
   private timeSystem: TimeSystem;
   private collisionSystem!: CollisionSystem;
   private runState: RunState;
+  private bloodEffectManager: BloodEffectManager;
   
   // Visual elements
   private tileGraphics: PIXI.Graphics[][] = [];
@@ -56,11 +58,10 @@ export class DungeonScene implements IScene {
     this.container = new PIXI.Container();
     this.gameContainer = new PIXI.Container();
 
-4
-    
     this.runState = new RunState();
     this.weaponManager = new WeaponManager();
-    this.damageSystem = new DamageSystem();
+    this.bloodEffectManager = new BloodEffectManager(this.gameContainer);
+    this.damageSystem = new DamageSystem(this.bloodEffectManager);
     this.timeSystem = new TimeSystem(GAME_CONFIG.TIMER_DURATION);
   }
 
@@ -99,6 +100,10 @@ export class DungeonScene implements IScene {
     
     // Add game container to main container (UI is now handled by DOM)
     this.container.addChild(this.gameContainer);
+    
+    // FIXED: Ensure blood container renders on top of everything
+    this.bloodEffectManager.getBloodContainer().zIndex = 1000;
+    this.gameContainer.sortChildren();
     
     // Start timer
     this.timeSystem.start();
@@ -194,6 +199,9 @@ export class DungeonScene implements IScene {
     // Update entities
     this.player.update(deltaTime);
     this.enemies.forEach(enemy => enemy.update(deltaTime));
+    
+    // NEW: Update blood effects
+    this.bloodEffectManager.update(deltaTime);
     
     // Process damage
     const damageResults = this.damageSystem.processAllDamageEvents();
@@ -302,12 +310,19 @@ export class DungeonScene implements IScene {
     // Render entities
     this.player.render(this.gameContainer);
     this.enemies.forEach(enemy => enemy.render(this.gameContainer));
+    
+    // FIXED: Ensure blood container is always on top
+    this.bloodEffectManager.getBloodContainer().zIndex = 1000;
+    this.gameContainer.sortChildren();
   }
 
   public destroy(): void {
     // Clean up entities
     this.player.destroy();
     this.enemies.forEach(enemy => enemy.destroy());
+    
+    // Clean up blood effects
+    this.bloodEffectManager.clear();
     
     // Clean up graphics
     this.container.removeChildren();
@@ -326,7 +341,6 @@ export class DungeonScene implements IScene {
   // TODO: Implement pause menu
   // TODO: Implement visual effects for attacks
   // TODO: Implement sound effects
-  // TODO: Implement particle effects
   // TODO: Implement room transitions
   // TODO: Implement item pickups
 }

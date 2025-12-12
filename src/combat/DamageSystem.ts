@@ -1,6 +1,8 @@
 import { Entity } from '../entities/Entity.js';
 import { Position } from '../entities/Entity.js';
 import { AttackType } from './Weapon.js';
+import { BloodEffectManager } from '../effects/BloodEffectManager.js';
+import { Player } from '../entities/Player.js';
 
 export interface DamageEvent {
   source: Entity;
@@ -18,6 +20,11 @@ export interface DamageResult {
 
 export class DamageSystem {
   private pendingDamageEvents: DamageEvent[] = [];
+  private bloodEffectManager?: BloodEffectManager;
+
+  constructor(bloodEffectManager?: BloodEffectManager) {
+    this.bloodEffectManager = bloodEffectManager;
+  }
 
   public addDamageEvent(event: DamageEvent): void {
     this.pendingDamageEvents.push(event);
@@ -49,6 +56,40 @@ export class DamageSystem {
       const wasKilled = target.getHealth() <= damageData.totalDamage;
       
       target.takeDamage(damageData.totalDamage);
+      
+      // NEW: Trigger blood effects for player damage
+      if (this.bloodEffectManager && target instanceof Player) {
+        // Calculate source direction from average of all damage sources
+        let sourceDirection: { x: number; y: number } | undefined;
+        
+        if (damageData.sources.length > 0) {
+          let avgX = 0;
+          let avgY = 0;
+          
+          for (const source of damageData.sources) {
+            const sourcePos = source.getPosition();
+            const targetPos = target.getPosition();
+            avgX += sourcePos.x - targetPos.x;
+            avgY += sourcePos.y - targetPos.y;
+          }
+          
+          avgX /= damageData.sources.length;
+          avgY /= damageData.sources.length;
+          
+          // Normalize direction
+          const length = Math.sqrt(avgX * avgX + avgY * avgY);
+          if (length > 0) {
+            sourceDirection = { x: avgX / length, y: avgY / length };
+          }
+        }
+        
+        // Create blood effect with damage intensity
+        this.bloodEffectManager.createBloodEffect({
+          position: target.getPosition(),
+          damage: damageData.totalDamage,
+          sourceDirection
+        });
+      }
       
       results.push({
         target,
@@ -141,5 +182,4 @@ export class DamageSystem {
   // TODO: Implement damage reduction from armor/resistances
   // TODO: Implement critical hits and damage multipliers
   // TODO: Implement status effects that affect damage
-  // TODO: Implement damage visualization and effects
 }

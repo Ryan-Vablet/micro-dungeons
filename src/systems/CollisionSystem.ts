@@ -297,37 +297,41 @@ export class CollisionSystem {
         continue; // No stacking needed
       }
 
-      // Find the best candidate for merging (highest tier)
-      let survivor = entitiesAtPos[0];
-      let maxTier = (survivor as any).getTier ? (survivor as any).getTier() : 1;
-      
-      for (let i = 1; i < entitiesAtPos.length; i++) {
-        const entity = entitiesAtPos[i];
-        const tier = (entity as any).getTier ? (entity as any).getTier() : 1;
+      // NEW: Deterministic merge ordering
+      // Sort by level descending, then ID ascending
+      entitiesAtPos.sort((a, b) => {
+        const levelA = (a as any).getLevel ? (a as any).getLevel() : 1;
+        const levelB = (b as any).getLevel ? (b as any).getLevel() : 1;
         
-        if (tier > maxTier) {
-          maxTier = tier;
-          survivor = entity;
+        if (levelA !== levelB) {
+          return levelB - levelA; // Higher level first
         }
-      }
+        
+        // Same level: use ID for deterministic ordering
+        return a.getId().localeCompare(b.getId());
+      });
 
-      // Merge other entities into the survivor
-      for (const entity of entitiesAtPos) {
-        if (entity !== survivor) {
-          // Use stub for different types, merge for same types
-          if (this.canMerge(survivor, entity)) {
-            (survivor as any).mergeWith(entity);
-          } else {
-            // Different types - use fusion stub
-            (survivor as any).handleFusionStub(entity);
-          }
-          
-          // Remove merged entity from the entities array
-          const index = this.entities.indexOf(entity);
-          if (index !== -1) {
-            this.entities.splice(index, 1);
-          }
+      // Repeatedly merge until only one enemy remains
+      let survivingEnemies = [...entitiesAtPos];
+      
+      while (survivingEnemies.length > 1) {
+        // Take top two enemies for merging
+        const enemyA = survivingEnemies[0];
+        const enemyB = survivingEnemies[1];
+        
+        // Perform fusion using Enemy's mergeWith method (which uses FusionResolver)
+        (enemyA as any).mergeWith(enemyB);
+        
+        // Remove the absorbed enemy from entities array
+        const index = this.entities.indexOf(enemyB);
+        if (index !== -1) {
+          this.entities.splice(index, 1);
         }
+        
+        // Remove from surviving enemies list
+        survivingEnemies.splice(1, 1);
+        
+        // Continue with remaining enemies
       }
     }
   }
