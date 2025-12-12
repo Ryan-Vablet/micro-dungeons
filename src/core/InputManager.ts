@@ -49,15 +49,17 @@ export class InputManager {
   }
 
   private getDirectionFromKey(keyCode: string): MovementDirection | null {
-    // Check each direction manually to avoid TypeScript issues
-    if (keyCode === 'KeyW' || keyCode === 'ArrowUp') return 'UP';
-    if (keyCode === 'KeyS' || keyCode === 'ArrowDown') return 'DOWN';
-    if (keyCode === 'KeyA' || keyCode === 'ArrowLeft') return 'LEFT';
-    if (keyCode === 'KeyD' || keyCode === 'ArrowRight') return 'RIGHT';
-    if (keyCode === 'KeyQ') return 'UP_LEFT';
-    if (keyCode === 'KeyE') return 'UP_RIGHT';
-    if (keyCode === 'KeyZ') return 'DOWN_LEFT';
-    if (keyCode === 'KeyC') return 'DOWN_RIGHT';
+    // Cardinal directions - WASD + Arrows + HJKL + Numpad
+    if (keyCode === 'KeyW' || keyCode === 'ArrowUp' || keyCode === 'Numpad8' || keyCode === 'KeyK') return 'UP';
+    if (keyCode === 'KeyS' || keyCode === 'ArrowDown' || keyCode === 'Numpad2' || keyCode === 'KeyJ') return 'DOWN';
+    if (keyCode === 'KeyA' || keyCode === 'ArrowLeft' || keyCode === 'Numpad4' || keyCode === 'KeyH') return 'LEFT';
+    if (keyCode === 'KeyD' || keyCode === 'ArrowRight' || keyCode === 'Numpad6' || keyCode === 'KeyL') return 'RIGHT';
+    
+    // Diagonal directions - QEZC + YUBN + Numpad corners
+    if (keyCode === 'KeyQ' || keyCode === 'Numpad7' || keyCode === 'KeyY') return 'UP_LEFT';
+    if (keyCode === 'KeyE' || keyCode === 'Numpad9' || keyCode === 'KeyU') return 'UP_RIGHT';
+    if (keyCode === 'KeyZ' || keyCode === 'Numpad1' || keyCode === 'KeyB') return 'DOWN_LEFT';
+    if (keyCode === 'KeyC' || keyCode === 'Numpad3' || keyCode === 'KeyN') return 'DOWN_RIGHT';
     
     return null;
   }

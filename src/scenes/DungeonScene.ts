@@ -55,6 +55,8 @@ export class DungeonScene implements IScene {
     this.app = game.getApp();
     this.container = new PIXI.Container();
     this.gameContainer = new PIXI.Container();
+
+4
     
     this.runState = new RunState();
     this.weaponManager = new WeaponManager();
@@ -186,6 +188,9 @@ export class DungeonScene implements IScene {
       this.handleTimeEvents(timeEvents);
     }
     
+    // Update collision system entities (important for merging)
+    this.collisionSystem.updateEntities([this.player, ...this.enemies]);
+    
     // Update entities
     this.player.update(deltaTime);
     this.enemies.forEach(enemy => enemy.update(deltaTime));
@@ -222,8 +227,14 @@ export class DungeonScene implements IScene {
           this.handleGameOver();
         } else {
           this.runState.addEnemyDefeated();
-          // Award XP for enemy kill
-          this.player.addXP(GAME_CONFIG.XP_ENEMY_KILL);
+          // Award XP for enemy kill - use tiered XP value
+          const enemy = result.target as Enemy;
+          if (enemy && 'getXPValue' in enemy && typeof enemy.getXPValue === 'function') {
+            this.player.addXP(enemy.getXPValue());
+          } else {
+            // Fallback to base XP
+            this.player.addXP(GAME_CONFIG.XP_ENEMY_KILL);
+          }
         }
       }
     }

@@ -144,6 +144,8 @@ export class TurnSystem {
     }
 
     if (allEnemiesFinished) {
+      // NEW: Resolve enemy stacking after all movement
+      this.collisionSystem.resolveEnemyStacks();
       this.state.enemiesActed = true;
       this.state.phase = TurnPhase.WEAPONS_ATTACKING;
     }

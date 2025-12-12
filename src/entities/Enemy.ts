@@ -67,10 +67,12 @@ export class Enemy extends Entity {
   private lastTurnMoved: number = 0;
   private speedMultiplier: number = GAME_CONFIG.ENEMY_SPEED_MULTIPLIER;
   private currentMoveIntent: MoveIntent | null = null;
+  private tier: number = 1; // Tier 1-4 for merging system
 
-  constructor(x: number, y: number, type: EnemyType = EnemyType.SLIME) {
+  constructor(x: number, y: number, type: EnemyType = EnemyType.SLIME, tier: number = 1) {
     super(x, y, GAME_CONFIG.ENEMY_HEALTH);
     this.type = type;
+    this.tier = Math.max(1, Math.min(4, tier)); // Clamp tier to 1-4
     this.ai = this.createAI(type);
     this.graphics = new PIXI.Graphics();
     this.createGraphics();
@@ -88,8 +90,36 @@ export class Enemy extends Entity {
   private createGraphics(): void {
     this.graphics.clear();
     
-    // Draw enemy as a red square with rounded corners for slime look
-    this.graphics.fill({ color: GAME_CONFIG.COLORS.ENEMY });
+    // Draw enemy with tier-based color
+    const tierColor = this.getTierColor();
+    this.graphics.fill({ color: tierColor });
+    this.graphics.roundRect(2, 2, GAME_CONFIG.TILE_SIZE - 4, GAME_CONFIG.TILE_SIZE - 4, 4);
+    this.graphics.fill();
+    
+    // Add border
+    this.graphics.setStrokeStyle({ width: 1, color: 0x000000, alpha: 0.5 });
+    this.graphics.roundRect(2, 2, GAME_CONFIG.TILE_SIZE - 4, GAME_CONFIG.TILE_SIZE - 4, 4);
+    this.graphics.stroke();
+    
+    this.updatePosition();
+  }
+
+  private getTierColor(): number {
+    // Tier color mapping: Red → Green → Blue → Purple
+    switch (this.tier) {
+      case 1: return 0xCC0000; // Red (base enemy color)
+      case 2: return 0x00CC00; // Green
+      case 3: return 0x0066CC; // Blue
+      case 4: return 0x9900CC; // Purple
+      default: return 0xCC0000; // Fallback to red
+    }
+  }
+
+  private updateVisualColor(): void {
+    // Update sprite color to match current tier
+    const tierColor = this.getTierColor();
+    this.graphics.clear();
+    this.graphics.fill({ color: tierColor });
     this.graphics.roundRect(2, 2, GAME_CONFIG.TILE_SIZE - 4, GAME_CONFIG.TILE_SIZE - 4, 4);
     this.graphics.fill();
     
@@ -178,9 +208,61 @@ export class Enemy extends Entity {
     return GAME_CONFIG.ENEMY_DAMAGE;
   }
 
-  // Add contact damage property (can be overridden by specific enemy types)
+  // Add contact damage property (scales with tier)
   public getContactDamage(): number {
-    return this.getDamage();
+    return this.getDamage() * this.tier; // Tier 1 = 1x, Tier 2 = 2x, etc.
+  }
+
+  // Get max health (scales with tier)
+  public getMaxHealth(): number {
+    return this.maxHealth * this.tier;
+  }
+
+  // Get XP value (scales with tier)
+  public getXPValue(): number {
+    return GAME_CONFIG.XP_ENEMY_KILL * this.tier;
+  }
+
+  // Tier management
+  public getTier(): number {
+    return this.tier;
+  }
+
+  public setTier(tier: number): void {
+    this.tier = Math.max(1, Math.min(4, tier)); // Clamp to 1-4
+    this.maxHealth = GAME_CONFIG.ENEMY_HEALTH * this.tier;
+    this.createGraphics(); // Update visual
+  }
+
+  // Enemy merging logic
+  public canMergeWith(other: Enemy): boolean {
+    console.log(`Checking if can mergew ${this.type} (tier ${this.tier}) with ${other.type} (tier ${other.tier})`);
+    // Only same-type enemies can merge (for now)
+    return this.type === other.type && this.tier === other.tier && this.tier < 4;
+  }
+
+  public mergeWith(other: Enemy): void {
+    console.log(`Merging ${this.type} (tier ${this.tier}) with ${other.type} (tier ${other.tier})`);
+    if (!this.canMergeWith(other)) {
+      return;
+    }
+    
+    // Increase tier
+    this.setTier(this.tier + 1);
+    
+    // Heal to full health for new tier
+    this.health = this.maxHealth;
+    this.isAlive = true;
+
+    // NEW: Update visual color to match new tier
+    this.updateVisualColor();
+  }
+
+  // Stub for future fusion logic
+  public handleFusionStub(other: Enemy): void {
+    // TODO: Implement cross-type fusion in future iteration
+    // For now, just log that fusion was attempted
+    console.log(`Fusion stub: ${this.type} + ${other.type} = ??`);
   }
 
   public update(deltaTime: number): void {
@@ -233,7 +315,9 @@ export class Enemy extends Entity {
     this.lastTurnMoved = 0;
     this.moveAnimation = null;
     this.currentMoveIntent = null;
-    this.health = this.maxHealth;
+    this.tier = 1; // Reset to tier 1
+    this.health = GAME_CONFIG.ENEMY_HEALTH;
+    this.maxHealth = GAME_CONFIG.ENEMY_HEALTH;
     this.isAlive = true;
     this.createGraphics();
   }

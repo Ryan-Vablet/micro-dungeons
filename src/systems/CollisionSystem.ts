@@ -31,7 +31,16 @@ export class CollisionSystem {
     // Check collision with other entities
     for (const other of this.entities) {
       if (other !== entity && !other.isDead() && other.isAtPosition(x, y)) {
-        return false;
+        // Player cannot move into enemy tiles
+        if (entity.constructor.name === 'Player') {
+          return false;
+        }
+        
+        // Enemy can move into enemy tiles (for stacking)
+        // Enemy cannot move into player tiles
+        if (other.constructor.name === 'Player') {
+          return false;
+        }
       }
     }
 
@@ -242,6 +251,85 @@ export class CollisionSystem {
 
   public updateEntities(entities: Entity[]): void {
     this.entities = entities;
+  }
+
+  // Enemy stacking and merging methods
+  public canMerge(a: Entity, b: Entity): boolean {
+    // Check if both entities can merge
+    if (a.isDead() || b.isDead()) {
+      return false;
+    }
+
+    // Only enemies can merge (not player)
+    if (a.constructor.name !== 'Enemy' || b.constructor.name !== 'Enemy') {
+      return false;
+    }
+
+    // Use Enemy's canMergeWith method if available
+    if ('canMergeWith' in a && typeof a.canMergeWith === 'function') {
+      return (a as any).canMergeWith(b);
+    }
+
+    return false;
+  }
+
+  public resolveEnemyStacks(): void {
+    // Group entities by position
+    const positionMap = new Map<string, Entity[]>();
+    
+    for (const entity of this.entities) {
+      if (entity.isDead() || entity.constructor.name !== 'Enemy') {
+        continue;
+      }
+
+      const pos = entity.getPosition();
+      const key = `${pos.x},${pos.y}`;
+      
+      if (!positionMap.has(key)) {
+        positionMap.set(key, []);
+      }
+      positionMap.get(key)!.push(entity);
+    }
+
+    // Process each position with multiple enemies
+    for (const [posKey, entitiesAtPos] of positionMap) {
+      if (entitiesAtPos.length <= 1) {
+        continue; // No stacking needed
+      }
+
+      // Find the best candidate for merging (highest tier)
+      let survivor = entitiesAtPos[0];
+      let maxTier = (survivor as any).getTier ? (survivor as any).getTier() : 1;
+      
+      for (let i = 1; i < entitiesAtPos.length; i++) {
+        const entity = entitiesAtPos[i];
+        const tier = (entity as any).getTier ? (entity as any).getTier() : 1;
+        
+        if (tier > maxTier) {
+          maxTier = tier;
+          survivor = entity;
+        }
+      }
+
+      // Merge other entities into the survivor
+      for (const entity of entitiesAtPos) {
+        if (entity !== survivor) {
+          // Use stub for different types, merge for same types
+          if (this.canMerge(survivor, entity)) {
+            (survivor as any).mergeWith(entity);
+          } else {
+            // Different types - use fusion stub
+            (survivor as any).handleFusionStub(entity);
+          }
+          
+          // Remove merged entity from the entities array
+          const index = this.entities.indexOf(entity);
+          if (index !== -1) {
+            this.entities.splice(index, 1);
+          }
+        }
+      }
+    }
   }
 
   // TODO: Implement projectile collision detection

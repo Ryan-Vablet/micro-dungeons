@@ -5,8 +5,8 @@ export const GAME_CONFIG = {
   TILE_SIZE: 20,
   
   // Display settings
-  CANVAS_WIDTH: 800,
-  CANVAS_HEIGHT: 600,
+  CANVAS_WIDTH: 880,
+  CANVAS_HEIGHT: 640,
   
   // Game timing
   TURN_DURATION: 0, // 0 = turn-based (no auto-advancement)
@@ -53,16 +53,16 @@ export const GAME_CONFIG = {
     UI_BACKGROUND: 0xFFFFFF,
   },
   
-  // Input settings
+  // Input settings - Complete roguelike control scheme
   MOVEMENT_KEYS: {
-    UP: ['KeyW', 'ArrowUp', 'Numpad8'],
-    DOWN: ['KeyS', 'ArrowDown', 'Numpad2'],
-    LEFT: ['KeyA', 'ArrowLeft', 'Numpad4'],
-    RIGHT: ['KeyD', 'ArrowRight', 'Numpad6'],
-    UP_LEFT: ['KeyQ', 'Numpad7'],
-    UP_RIGHT: ['KeyE', 'Numpad9'],
-    DOWN_LEFT: ['KeyZ', 'Numpad1'],
-    DOWN_RIGHT: ['KeyC', 'Numpad3'],
+    UP: ['KeyW', 'ArrowUp', 'Numpad8', 'KeyK'],
+    DOWN: ['KeyS', 'ArrowDown', 'Numpad2', 'KeyJ'],
+    LEFT: ['KeyA', 'ArrowLeft', 'Numpad4', 'KeyH'],
+    RIGHT: ['KeyD', 'ArrowRight', 'Numpad6', 'KeyL'],
+    UP_LEFT: ['KeyQ', 'Numpad7', 'KeyY'],
+    UP_RIGHT: ['KeyE', 'Numpad9', 'KeyU'],
+    DOWN_LEFT: ['KeyZ', 'Numpad1', 'KeyB'],
+    DOWN_RIGHT: ['KeyC', 'Numpad3', 'KeyN'],
     WAIT: ['Space', 'Numpad5'],
   } as const,
 }
